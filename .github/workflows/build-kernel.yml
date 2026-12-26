@@ -1,0 +1,165 @@
+name: Build Custom Kernel (chime)
+
+on:
+  workflow_dispatch:
+    inputs:
+      enable_ksu:
+        description: "Integrar KernelSU-Next (branch legacy para 4.19 non-GKI)"
+        type: boolean
+        default: true
+      apply_patches:
+        description: "Aplicar patches da pasta patches/"
+        type: boolean
+        default: true
+      kernel_branch:
+        description: "Branch do kernel Joe7500/valeryn_xiaomi_sm6115"
+        type: string
+        default: "android13"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout deste repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar dependencias de compilacao
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y \
+            bc bison build-essential cpio curl flex git kmod \
+            libelf-dev libncurses5-dev libssl-dev lz4 python3 \
+            tar unzip xz-utils zip gcc-aarch64-linux-gnu
+
+      - name: Baixar Clang 17.0.4 oficial do Google AOSP (r498229b)
+        run: |
+          mkdir -p toolchain
+          curl -fL "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/android-14.0.0_r50/clang-r498229b.tar.gz" \
+            -o clang-r498229b.tar.gz
+          tar -xzf clang-r498229b.tar.gz -C toolchain
+          rm -f clang-r498229b.tar.gz
+          toolchain/bin/clang --version
+
+      - name: Clonar codigo-fonte do kernel (valeryn_xiaomi_sm6115)
+        run: |
+          git clone --depth=1 -b "${{ inputs.kernel_branch }}" \
+            https://github.com/Joe7500/valeryn_xiaomi_sm6115.git kernel
+
+      - name: Aplicar patches customizados
+        if: ${{ inputs.apply_patches }}
+        run: |
+          cd kernel
+          for p in ../patches/*.patch; do
+            [ -e "$p" ] || continue
+            echo ">>> Aplicando patch: $p"
+            git apply --verbose "$p"
+          done
+
+      - name: Integrar KernelSU-Next (legacy)
+        if: ${{ inputs.enable_ksu }}
+        run: |
+          cd kernel
+          curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s legacy
+          DEFCONFIG="arch/arm64/configs/vendor/bengal-perf_defconfig"
+          cat << 'EOF' >> "$DEFCONFIG"
+
+          # KernelSU-Next (4.19 non-GKI)
+          CONFIG_KSU=y
+          CONFIG_KPROBES=y
+          CONFIG_KRETPROBES=y
+          CONFIG_KPROBE_EVENTS=y
+          CONFIG_HAVE_SYSCALL_TRACEPOINTS=y
+          CONFIG_KSU_KPROBES_HOOK=y
+          CONFIG_OVERLAY_FS=y
+          EOF
+
+      - name: Compilar kernel (Image.gz + dtb + dtbo)
+        run: |
+          export PATH="$PWD/toolchain/bin:$PATH"
+          export KBUILD_BUILD_USER="custom"
+          export KBUILD_BUILD_HOST="chime"
+          cd kernel
+          echo "-perf" > localversion
+
+          MAKE_ARGS=(
+            O=out
+            ARCH=arm64
+            CROSS_COMPILE=aarch64-linux-gnu-
+            LLVM=1
+            LLVM_IAS=1
+            -j"$(nproc)"
+          )
+
+          make "${MAKE_ARGS[@]}" vendor/bengal-perf_defconfig
+          make "${MAKE_ARGS[@]}" Image.gz dtbs
+
+          ls -lh out/arch/arm64/boot/
+
+      - name: Empacotar com AnyKernel3 oficial (osm0sis)
+        run: |
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
+
+          cat << 'EOF' > AnyKernel3/anykernel.sh
+          ### AnyKernel3 Ramdisk Mod Script
+          ## osm0sis @ xda-developers
+
+          ### AnyKernel setup
+          properties() { '
+          kernel.string=chime-custom-kernel
+          do.devicecheck=1
+          do.modules=0
+          do.systemless=0
+          do.cleanup=1
+          do.cleanuponabort=0
+          device.name1=citrus
+          device.name2=lime
+          device.name3=lemon
+          device.name4=pomelo
+          device.name5=juice
+          device.name6=chime
+          supported.versions=
+          supported.patchlevels=
+          supported.vendorpatchlevels=
+          '; } # end properties
+
+          boot_attributes() {
+          set_perm_recursive 0 0 755 644 $RAMDISK/*;
+          set_perm_recursive 0 0 750 750 $RAMDISK/init* $RAMDISK/sbin;
+          } # end attributes
+
+          BLOCK=/dev/block/bootdevice/by-name/boot;
+          IS_SLOT_DEVICE=0;
+          RAMDISK_COMPRESSION=none;
+          PATCH_VBMETA_FLAG=auto;
+
+          . tools/ak3-core.sh;
+
+          dump_boot;
+          write_boot;
+          EOF
+
+          cp kernel/out/arch/arm64/boot/Image.gz AnyKernel3/
+          if [ -f kernel/out/arch/arm64/boot/dtbo.img ]; then
+            cp kernel/out/arch/arm64/boot/dtbo.img AnyKernel3/
+          fi
+          if [ -f kernel/out/arch/arm64/boot/dtb ]; then
+            cp kernel/out/arch/arm64/boot/dtb AnyKernel3/dtb.img
+          elif [ -f kernel/out/arch/arm64/boot/dtb.img ]; then
+            cp kernel/out/arch/arm64/boot/dtb.img AnyKernel3/
+          fi
+
+          KSU_TAG=""
+          if [ "${{ inputs.enable_ksu }}" = "true" ]; then
+            KSU_TAG="-ksun"
+          fi
+          ZIP_NAME="chime-custom-4.19${KSU_TAG}-$(date '+%Y%m%d-%H%M').zip"
+          (cd AnyKernel3 && zip -r9 "../${ZIP_NAME}" . -x ".git*" "README.md" "*placeholder")
+          ls -lh "${ZIP_NAME}"
+          echo "ZIP_NAME=${ZIP_NAME}" >> "$GITHUB_ENV"
+
+      - name: Publicar Artifact (.zip AnyKernel3)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ZIP_NAME }}
+          path: ${{ env.ZIP_NAME }}
