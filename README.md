@@ -13,7 +13,8 @@ O objetivo principal do JysCore é fornecer um kernel limpo, auditável e fácil
 
 - **Base do kernel:** código-fonte Linux 4.19 para a plataforma Xiaomi `chime` (`Joe7500/valeryn_xiaomi_sm6115`, branch `android13`).
 - **Root integrado:** KernelSU-Next (`legacy`), gerenciável pelo app *KernelSU Next Manager*.
-- **Build 100% transparente:** todas as ferramentas (compilador Clang oficial do Google AOSP, KernelSU-Next e AnyKernel3 oficial) são baixadas diretamente das fontes oficiais durante a compilação.
+- **Otimizações seguras de bateria e rede:** `WQ_POWER_EFFICIENT_DEFAULT` (agrupamento eficiente de tarefas internas sem afetar apps em segundo plano) e **TCP BBR** como controle de congestionamento padrão.
+- **Build 100% transparente e com cache (`ccache`):** todas as ferramentas (compilador Clang oficial do Google AOSP, KernelSU-Next e AnyKernel3 oficial) são baixadas diretamente das fontes oficiais durante a compilação.
 
 ### Modificações incluídas (`patches/`)
 
