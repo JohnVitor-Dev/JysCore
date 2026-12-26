@@ -28,9 +28,18 @@ jobs:
         run: |
           sudo apt-get update -y
           sudo apt-get install -y \
-            bc bison build-essential cpio curl flex git kmod \
+            bc bison build-essential ccache cpio curl flex git kmod \
             libelf-dev libncurses5-dev libssl-dev lz4 python3 \
             tar unzip xz-utils zip gcc-aarch64-linux-gnu
+
+      - name: Restaurar cache do ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-jyscore-${{ inputs.kernel_branch }}-${{ hashFiles('patches/**') }}
+          restore-keys: |
+            ccache-jyscore-${{ inputs.kernel_branch }}-
+            ccache-jyscore-
 
       - name: Baixar Clang 17.0.4 oficial do Google AOSP (r498229b)
         run: |
@@ -56,6 +65,24 @@ jobs:
             git apply --verbose "$p"
           done
 
+      - name: Configurar otimizacoes seguras de bateria e rede (defconfig)
+        run: |
+          DEFCONFIG="kernel/arch/arm64/configs/vendor/bengal-perf_defconfig"
+          cat << 'EOF' >> "$DEFCONFIG"
+
+          # JysCore: eficiencia energetica em standby sem afetar apps em segundo plano
+          CONFIG_WQ_POWER_EFFICIENT=y
+          CONFIG_WQ_POWER_EFFICIENT_DEFAULT=y
+
+          # JysCore: TCP BBR + Fair Queueing (rede mais rapida e radio volta a idle mais cedo)
+          CONFIG_TCP_CONG_ADVANCED=y
+          CONFIG_TCP_CONG_BBR=y
+          CONFIG_DEFAULT_BBR=y
+          CONFIG_DEFAULT_TCP_CONG="bbr"
+          CONFIG_NET_SCH_FQ=y
+          CONFIG_NET_SCH_FQ_CODEL=y
+          EOF
+
       - name: Integrar KernelSU-Next (legacy)
         if: ${{ inputs.enable_ksu }}
         run: |
@@ -79,12 +106,17 @@ jobs:
           export PATH="$PWD/toolchain/bin:$PATH"
           export KBUILD_BUILD_USER="custom"
           export KBUILD_BUILD_HOST="chime"
+          export CCACHE_DIR="$HOME/.ccache"
+          ccache -M 4G
+          ccache -z
+
           cd kernel
           echo "-perf" > localversion
 
           MAKE_ARGS=(
             O=out
             ARCH=arm64
+            CC="ccache clang"
             CROSS_COMPILE=aarch64-linux-gnu-
             LLVM=1
             LLVM_IAS=1
@@ -94,6 +126,7 @@ jobs:
           make "${MAKE_ARGS[@]}" vendor/bengal-perf_defconfig
           make "${MAKE_ARGS[@]}" Image.gz dtbs
 
+          ccache -s
           ls -lh out/arch/arm64/boot/
 
       - name: Empacotar com AnyKernel3 oficial (osm0sis)
