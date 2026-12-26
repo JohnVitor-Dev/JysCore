@@ -1,34 +1,37 @@
 # JysCore
 
-Build automatizado via GitHub Actions para kernel customizado **Linux 4.19** da plataforma Xiaomi **chime** (POCO M3 `citrus` / Redmi 9T `lime`, Qualcomm SM6115 / Bengal), voltado para **LineageOS 20 (Android 13)**.
+**JysCore** é um projeto de compilação automatizada de kernel customizado para smartphones Xiaomi da família **chime** (como o POCO M3 e o Redmi 9T) rodando **Android 13 / LineageOS 20**.
 
-## O que este build inclui
+## Por que este projeto foi criado?
 
-- **Base do kernel:** [`Joe7500/valeryn_xiaomi_sm6115`](https://github.com/Joe7500/valeryn_xiaomi_sm6115) (branch `android13`)
-- **Root em nível de kernel:** [`KernelSU-Next`](https://github.com/KernelSU-Next/KernelSU-Next) (branch `legacy`, compatível com kernels 4.19 non-GKI via `KPROBES`)
-- **Compilador oficial:** Google AOSP Clang 17.0.4 (`clang-r498229b`, baixado direto de `android.googlesource.com`)
-- **Empacotamento:** [`osm0sis/AnyKernel3`](https://github.com/osm0sis/AnyKernel3) oficial (`.zip` instalável via OrangeFox/TWRP)
+O objetivo principal do JysCore é fornecer um kernel limpo, auditável e fácil de compilar na nuvem (via GitHub Actions), já trazendo:
 
-## Patches aplicados (`patches/`)
+- **Acesso Root moderno (KernelSU-Next):** como o kernel original desses aparelhos (Linux 4.19) não é suportado oficialmente pelas versões mais recentes do KernelSU padrão, o JysCore integra automaticamente o **KernelSU-Next (versão legacy)** direto no código-fonte.
+- **Correções e ajustes personalizados:** permite aplicar facilmente correções próprias (na pasta `patches/`) sem depender de arquivos prontos de terceiros.
 
-Todos os arquivos `.patch` em `patches/` são aplicados automaticamente em ordem alfabética durante o build:
+## O que ele inclui atualmente
 
-1. **`0001-clk-qcom-gcc-bengal-bypass-gpll9-for-camera-mclk.patch`**
-   - **Problema diagnosticado:** falha de travamento (*lock timeout*) da PLL interna `gpll9` no SoC (`gpll9: failed to enable!` em `wait_for_pll`), impedindo o fornecimento de `MCLK` (24 MHz) para os sensores de câmera (`GetPhysicalCameraNum = [0]`).
-   - **Solução aplicada em `drivers/clk/qcom/gcc-bengal.c`:**
-     - Redireciona `ftbl_gcc_camss_mclk0_clk_src` (usada por `mclk0`–`mclk3`) de `P_GPLL9_OUT_MAIN` para `P_GPLL0_OUT_EARLY` (600 MHz → `24 MHz` exatos com `hid=5, m=1, n=5` e `64 MHz` exatos com `hid=1, m=8, n=75`).
-     - Remove `CLK_SET_RATE_PARENT` de `gcc_camss_mclk0..3_clk_src` para que os clocks de câmera nunca tentem alterar a taxa da `gpll0` compartilhada.
-     - Remove a entrada de `576 MHz` (`P_GPLL9_OUT_MAIN`) de `gcc_camss_ope_clk_src`, limitando `VDD_HIGH` a `465 MHz` via `P_GPLL8_OUT_MAIN`.
+- **Base do kernel:** código-fonte Linux 4.19 para a plataforma Xiaomi `chime` (`Joe7500/valeryn_xiaomi_sm6115`, branch `android13`).
+- **Root integrado:** KernelSU-Next (`legacy`), gerenciável pelo app *KernelSU Next Manager*.
+- **Build 100% transparente:** todas as ferramentas (compilador Clang oficial do Google AOSP, KernelSU-Next e AnyKernel3 oficial) são baixadas diretamente das fontes oficiais durante a compilação.
 
-## Como compilar no GitHub Actions
+### Modificações incluídas (`patches/`)
 
-1. Acesse a aba **Actions** deste repositório no GitHub.
-2. Selecione o workflow **Build Custom Kernel (chime)**.
-3. Clique em **Run workflow** (você pode escolher se quer incluir o KernelSU-Next e/ou os patches).
-4. Ao terminar (~10–15 minutos), baixe o arquivo `.zip` em **Artifacts**.
+Todos os arquivos `.patch` colocados na pasta `patches/` são aplicados automaticamente na hora da compilação:
 
-## Como instalar no aparelho (OrangeFox Recovery)
+1. **Contorno de falha de clock da câmera (`0001-clk-qcom-gcc-bengal-bypass-gpll9-for-camera-mclk.patch`):**
+   - Em aparelhos onde o gerador de clock dedicado às câmeras (`gpll9`) apresenta falha de inicialização, as câmeras deixam de ser detectadas pelo sistema.
+   - Este ajuste faz o kernel usar outro gerador de clock saudável do próprio processador (`gpll0`) para alimentar as câmeras, evitando a falha sem comprometer o restante do sistema.
 
-1. Faça backup da partição **Boot** (e **DTBO**) no OrangeFox antes de instalar.
-2. Instale o `.zip` gerado pelo GitHub Actions no OrangeFox.
-3. Reinicie para o sistema e instale o **KernelSU Next Manager** para gerenciar o root.
+## Como compilar
+
+1. Abra a aba **Actions** aqui no GitHub.
+2. Selecione **Build JysCore Kernel (chime)** e clique em **Run workflow**.
+3. Escolha se deseja incluir o KernelSU-Next e os patches da pasta `patches/`.
+4. Quando a compilação terminar (~10–15 minutos), baixe o arquivo `.zip` em **Artifacts**.
+
+## Como instalar
+
+1. Faça um backup da partição **Boot** (e **DTBO**) antes de começar.
+2. Instale o arquivo `.zip` gerado pelo GitHub Actions usando um recovery customizado.
+3. Reinicie o aparelho e use o app **KernelSU Next Manager** para gerenciar o acesso root.
