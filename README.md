@@ -1,4 +1,4 @@
-# chime-custom-kernel
+# JysCore
 
 Build automatizado via GitHub Actions para kernel customizado **Linux 4.19** da plataforma Xiaomi **chime** (POCO M3 `citrus` / Redmi 9T `lime`, Qualcomm SM6115 / Bengal), voltado para **LineageOS 20 (Android 13)**.
 
