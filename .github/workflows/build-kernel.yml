@@ -1,4 +1,4 @@
-name: Build Custom Kernel (chime)
+name: Build JysCore Kernel (chime)
 
 on:
   workflow_dispatch:
@@ -106,7 +106,7 @@ jobs:
 
           ### AnyKernel setup
           properties() { '
-          kernel.string=chime-custom-kernel
+          kernel.string=JysCore
           do.devicecheck=1
           do.modules=0
           do.systemless=0
@@ -153,7 +153,7 @@ jobs:
           if [ "${{ inputs.enable_ksu }}" = "true" ]; then
             KSU_TAG="-ksun"
           fi
-          ZIP_NAME="chime-custom-4.19${KSU_TAG}-$(date '+%Y%m%d-%H%M').zip"
+          ZIP_NAME="JysCore-4.19${KSU_TAG}-$(date '+%Y%m%d-%H%M').zip"
           (cd AnyKernel3 && zip -r9 "../${ZIP_NAME}" . -x ".git*" "README.md" "*placeholder")
           ls -lh "${ZIP_NAME}"
           echo "ZIP_NAME=${ZIP_NAME}" >> "$GITHUB_ENV"
