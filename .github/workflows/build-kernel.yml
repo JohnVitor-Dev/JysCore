@@ -82,9 +82,9 @@ jobs:
           CONFIG_NET_SCH_FQ=y
           CONFIG_NET_SCH_FQ_CODEL=y
 
-          # JysCore: otimizacao de memoria para LLMs locais (reduz TLB misses via madvise)
-          CONFIG_TRANSPARENT_HUGEPAGE=y
-          CONFIG_TRANSPARENT_HUGEPAGE_MADVISE=y
+          # JysCore: otimizacoes seguras de desempenho/memoria para LLMs locais (4.19)
+          CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y
+          CONFIG_HZ_300=y
           CONFIG_ZRAM_WRITEBACK=y
           EOF
 
